@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Arttu Huttunen 4D Pong</title>
+<style>
+    body {
+        margin: 0;
+        background-color: black;
+        color: #0ff;
+        font-family: monospace;
+        overflow: hidden;
+    }
+    #startScreen, #gameOverScreen {
+        position: absolute;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: black;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        white-space: pre;
+        font-size: 12px;
+        text-align: center;
+    }
+    #startTitle {
+        font-size: 20px;
+        font-weight: bold;
+        animation: flash 0.5s infinite alternate;
+    }
+    @keyframes flash {
+        0% { color: #0ff; }
+        50% { color: #f0f; }
+        100% { color: #ff0; }
+    }
+    #gameCanvas {
+        display: none;
+        width: 100vw;
+        height: 100vh;
+        background: black;
+    }
+    canvas {
+        background: black;
+        image-rendering: pixelated;
+        border: 2px solid #0ff;
+    }
+    #views {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        grid-template-rows: repeat(2, 1fr);
+        gap: 2px;
+        width: 100%;
+        height: 100%;
+    }
+    #scoreDisplay {
+        position: absolute;
+        top: 5px;
+        width: 100%;
+        text-align: center;
+        font-size: 18px;
+        color: #ff0;
+        font-weight: bold;
+    }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+    <div id="startTitle">KALEVI HYTTYNEN 4D PONG</div>
+<pre id="asciiArt">
+//////////////////////////*/***************************************************/
+///////////////////////*********************************************************
+/////////////////*/*************************************************************
+///////////**/******************,,.,,,,,,,,,,,,*********************************
+/*/*/**********************//,..,,,*,***,,,,,,*,,,******************************
+************************//***,.,***,,*,,,,,,...,,,,,(***************************
+***********************//*,////**/**,,,,,,........,,,*/*************************
+**********************.*///(/(//*****,,............,,,**************************
+**********************.*/#(((((////**,,,...........,,,**************************
+***********************(/#/##((((/****,,,....,....,,,,(*************************
+*********************,*(%%#(((((/*******,,,,,.,,,,,,.,(*************************
+***********************(##(/(/(((/((#%#(#(//***/((//***,************************
+*****************,,,,(#(#(///##%&%(&(,(#&%(,./#(%(,*#(*,************************
+****************,,,,##%(#*////***///***//((/,,,*/**,,,,,,,,,,*******************
+***********,,,,,,,,,/#&(/////////*,,,,,/((//*,,,,...,,,*,,,,,,,,,***************
+*******,,,,,,,,,,,,,,%/&/((//(///**,,*,####(/**/*,.,,,,*,,,,,,,,,,,,************
+***,,,,,,,,,,,,,,,,,,,(####//(((//****/(#%%%%/**,,,,,,*/,,,,,,,,,,,,,,,*********
+,**,,,,,,,,,,,,,,,,,,,,,,(##(((((/((#%#%(/(,,///(/(/****,,,,,,,,,,,,,,,,,*******
+,,,,,,,,,,,,,,,,,,,,,,,,,*###((##(((####(///*****,*///(,,,,,,,,,,,,,,,,,,,,,****
+,,,,,,,,,,,,,,,,,,,,,,,,,*(%%##%%##((#((((#(////****/#,,,,,,,,,,,,,,,,,,,,,,,,,*
+,,,,,,,,,,,,,,,,,,,,,,,,,,/#%&%%%###((///*****,,,*(#,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,..,/(%#%%%%%#%%%%%%%#%%#%%%,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,.*..**//(%%%%&%%&&%&%%#%%%(*,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,...*/,,**///##(&@&%%%%%%#((/**  .,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,, ..,,,*,,(/***///((/((((&%##((//*......     .,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,    .......,,,**/**/*/**/***,,.//**............  ..  ,,,,,,,,,,,,,,,,,
+,,,,,,,    .....,,...,..,,,,,**,*,,*,,,. *../%&&&.................,,,,,,,,,,,,,,
+,,,     .    ..   .,,,,,,..,*,.,,,,.,.,*%,.,.,*#&&.............,....,,,,,,,,,,,,
+      . .    ..........,,*,,.,(..,.,,.*%... ....................,....,,,,,,,,,,,
+,. .. ......,.........,....,,...( ,.....% ............................,,,,,,,,,,
+...,,. *..,..............,,.....,..... .,(............................,,,,,,,,,,
+,,,*(*.... ............. ....,...,. .....%..... ....,,...................,,,,,,,
+</pre>
+    <div style="margin-top:20px;">Press SPACE to Start</div>
+</div>
+
+<div id="gameCanvas">
+    <div id="scoreDisplay"></div>
+    <div id="views">
+        <canvas id="xy"></canvas>
+        <canvas id="xz"></canvas>
+        <canvas id="xg"></canvas>
+        <canvas id="yz"></canvas>
+        <canvas id="yg"></canvas>
+        <canvas id="zg"></canvas>
+    </div>
+</div>
+
+<div id="gameOverScreen" style="display:none;">
+    <div id="winnerText" style="font-size:40px;color:red;"></div>
+    <div style="margin-top:20px;">Press SPACE to Restart</div>
+</div>
+
+<script>
+const WIDTH = 200, HEIGHT = 150;
+const dims = ["xy","xz","xg","yz","yg","zg"];
+
+let pos, vel, player, ai;
+let running = false;
+let score = { player:0, ai:0 };
+
+function initCanvas() {
+    dims.forEach(id=>{
+        let c = document.getElementById(id);
+        c.width = WIDTH; c.height = HEIGHT;
+    });
+}
+function resetBall(direction=1) {
+    pos = {x:WIDTH/2, y:HEIGHT/2, z:HEIGHT/2, g:HEIGHT/2};
+    vel = {x:2*direction, y:(Math.random()*2-1)*2, z:(Math.random()*2-1)*1.5, g:(Math.random()*2-1)*1.5};
+}
+function drawView(ctx, ax1, ax2, pad1, pad2) {
+    ctx.clearRect(0,0,WIDTH,HEIGHT);
+    ctx.strokeStyle = "#0f0";
+    ctx.strokeRect(0,0,WIDTH,HEIGHT);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(pos[ax1]-2,pos[ax2]-2,4,4);
+    ctx.fillStyle = "#0ff";
+    ctx.fillRect(5, pad1-15, 4, 30);
+    ctx.fillStyle = "#f0f";
+    ctx.fillRect(WIDTH-9, pad2-15, 4, 30);
+}
+function update() {
+    pos.x += vel.x; pos.y += vel.y; pos.z += vel.z; pos.g += vel.g;
+
+    if(pos.y<0||pos.y>HEIGHT) vel.y*=-1;
+    if(pos.z<0||pos.z>HEIGHT) vel.z*=-1;
+    if(pos.g<0||pos.g>HEIGHT) vel.g*=-1;
+
+    ai.y += (pos.y - ai.y) * 0.05;
+
+    if(pos.x<9 && pos.y>player.y-15 && pos.y<player.y+15) vel.x = Math.abs(vel.x);
+    if(pos.x>WIDTH-13 && pos.y>ai.y-15 && pos.y<ai.y+15) vel.x = -Math.abs(vel.x);
+
+    // goal detection
+    if(pos.x < 0) {
+        score.ai++;
+        if(score.ai >= 10) { endGame("AI Wins!"); return; }
+        resetBall(1);
+    }
+    if(pos.x > WIDTH) {
+        score.player++;
+        if(score.player >= 10) { endGame("You Win!"); return; }
+        resetBall(-1);
+    }
+}
+function draw() {
+    drawView(document.getElementById("xy").getContext("2d"),"x","y",player.y,ai.y);
+    drawView(document.getElementById("xz").getContext("2d"),"x","z",player.y,ai.y);
+    drawView(document.getElementById("xg").getContext("2d"),"x","g",player.y,ai.y);
+    drawView(document.getElementById("yz").getContext("2d"),"y","z",player.y,ai.y);
+    drawView(document.getElementById("yg").getContext("2d"),"y","g",player.y,ai.y);
+    drawView(document.getElementById("zg").getContext("2d"),"z","g",player.y,ai.y);
+    document.getElementById("scoreDisplay").textContent = `Player: ${score.player}   AI: ${score.ai}`;
+}
+function loop() {
+    if(running) {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+}
+function startGame() {
+    document.getElementById("startScreen").style.display="none";
+    document.getElementById("gameOverScreen").style.display="none";
+    document.getElementById("gameCanvas").style.display="block";
+    score = {player:0, ai:0};
+    player = {y:HEIGHT/2}; ai = {y:HEIGHT/2};
+    resetBall(Math.random() > 0.5 ? 1 : -1);
+    running = true;
+    loop();
+}
+function endGame(winner) {
+    running = false;
+    document.getElementById("gameCanvas").style.display="none";
+    document.getElementById("winnerText").textContent = `GAME OVER - ${winner}`;
+    document.getElementById("gameOverScreen").style.display="flex";
+}
+
+document.addEventListener("keydown", e=>{
+    if(e.code==="ArrowUp") player.y-=5;
+    if(e.code==="ArrowDown") player.y+=5;
+    if(e.code==="Space") {
+        if(!running) startGame();
+    }
+});
+initCanvas();
+</script>
+</body>
+</html>
